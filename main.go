@@ -83,11 +83,30 @@ func downloadHandler(w http.ResponseWriter, r *http.Request) {
 	if providerHome := strings.TrimSpace(os.Getenv("BGUTIL_POT_HOME")); providerHome != "" {
 		args = append(args, "--extractor-args", "youtubepot-bgutilscript:server_home="+providerHome)
 	}
-	args = append(args, req.URL)
 	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "yt-dlp", args...)
-	if outputBytes, err := cmd.CombinedOutput(); err != nil {
+	runDownload := func(playerClient string) ([]byte, error) {
+		attemptArgs := append([]string(nil), args...)
+		if playerClient != "" {
+			attemptArgs = append(attemptArgs, "--extractor-args", "youtube:player_client="+playerClient)
+		}
+		attemptArgs = append(attemptArgs, req.URL)
+		return exec.CommandContext(ctx, "yt-dlp", attemptArgs...).CombinedOutput()
+	}
+	outputBytes, err := runDownload("")
+	if err != nil && isYouTubeURL(req.URL) && isYouTubeBotCheckError(string(outputBytes)) {
+		for _, playerClient := range []string{"android_vr,tv_embedded", "mweb,web_embedded,ios"} {
+			if ctx.Err() != nil {
+				break
+			}
+			log.Printf("yt-dlp retrying with YouTube player client profile %q", playerClient)
+			outputBytes, err = runDownload(playerClient)
+			if err == nil {
+				break
+			}
+		}
+	}
+	if err != nil {
 		log.Printf("yt-dlp failed: %v (%s)", err, trim(string(outputBytes), 500))
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			http.Error(w, "download timed out", http.StatusGatewayTimeout)
@@ -122,6 +141,27 @@ func downloadHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", `attachment; filename="`+filepath.Base(path)+`"`)
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = io.CopyN(w, file, info.Size())
+}
+
+func isYouTubeURL(raw string) bool {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))
+	for _, base := range []string{"youtube.com", "youtube-nocookie.com", "youtu.be"} {
+		if host == base || strings.HasSuffix(host, "."+base) {
+			return true
+		}
+	}
+	return false
+}
+
+func isYouTubeBotCheckError(output string) bool {
+	output = strings.ToLower(output)
+	return strings.Contains(output, "confirm you're not a bot") ||
+		strings.Contains(output, "confirm you’re not a bot") ||
+		strings.Contains(output, "sign in to confirm")
 }
 
 func allowedURL(raw string) bool {
