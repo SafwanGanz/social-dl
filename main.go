@@ -95,7 +95,7 @@ func downloadHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	outputBytes, err := runDownload("")
 	if err != nil && isYouTubeURL(req.URL) && isYouTubeBotCheckError(string(outputBytes)) {
-		for _, playerClient := range []string{"android_vr,tv_embedded", "mweb,web_embedded,ios"} {
+		for _, playerClient := range []string{"mweb,tv,web_safari"} {
 			if ctx.Err() != nil {
 				break
 			}
@@ -161,7 +161,7 @@ func isYouTubeBotCheckError(output string) bool {
 	output = strings.ToLower(output)
 	return strings.Contains(output, "confirm you're not a bot") ||
 		strings.Contains(output, "confirm you’re not a bot") ||
-		strings.Contains(output, "sign in to confirm")
+		strings.Contains(output, "sign in to")
 }
 
 func allowedURL(raw string) bool {
