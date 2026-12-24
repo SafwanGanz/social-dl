@@ -21,5 +21,6 @@ WORKDIR /app
 COPY --from=build /out/social-dl /app/social-dl
 ENV BGUTIL_POT_HOME=/opt/bgutil/server
 ENV PORT=8080
+ENV SOCIAL_DL_API_KEY="sonicos_93c6e4c5b9d23b9579fb73f38492fd3daead0487282b03cc"
 EXPOSE 8080
 CMD ["/app/social-dl"]
